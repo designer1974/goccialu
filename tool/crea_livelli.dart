@@ -47,11 +47,11 @@ void main(List<String> args) {
     final target = .9 * math.pow(.004 / .9, math.pow((n - 1) / 99, .6));
     Board? best;
     var gap = 1e9, rate = 0.0, tried = 0;
-    while (tried < 40) {
+    while (tried < 16) {
       final b = shuffled(spec, r);
       if (solve(b, limit: 8000).moves == null) continue;
       tried++;
-      final w = winRate(b, r, 200);
+      final w = winRate(b, r, 150);
       final d = (math.log(w + .003) - math.log(target + .003)).abs();
       if (d < gap) {
         gap = d;
@@ -60,7 +60,7 @@ void main(List<String> args) {
       }
     }
     var par = solve(best!).moves!.length;
-    for (var k = 0; k < 200; k++) {
+    for (var k = 0; k < 100; k++) {
       final m = solve(best, limit: 2000, shuffle: r).moves;
       if (m != null) par = math.min(par, m.length);
     }
