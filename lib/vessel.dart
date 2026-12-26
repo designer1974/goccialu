@@ -360,7 +360,7 @@ void paintMedal(Canvas canvas, Size s, {required bool won}) {
     ..drawCircle(
       c,
       r,
-      fill..color = won ? const Color(0xFFFFC531) : const Color(0xFFD5D6E0),
+      fill..color = won ? const Color(0xFFFF9F1C) : const Color(0xFFD5D6E0),
     )
     ..drawCircle(
       c,
