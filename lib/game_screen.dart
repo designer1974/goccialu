@@ -331,10 +331,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                   style: title.copyWith(fontSize: 19, color: white),
                 ),
               ),
-              Text(
-                sub,
-                textAlign: TextAlign.center,
-                style: body.copyWith(fontSize: 15, color: white),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  sub,
+                  style: body.copyWith(fontSize: 15, color: white),
+                ),
               ),
             ],
           ),

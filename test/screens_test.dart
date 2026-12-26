@@ -3,6 +3,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:goccialu/game_screen.dart';
 import 'package:goccialu/i18n.dart';
 import 'package:goccialu/levels.dart';
 import 'package:goccialu/engine.dart';
@@ -83,7 +84,12 @@ void main() {
       await tester.pump();
       var b = Board.decode(levelData[54].$1);
       Future<void> tapVessel(int i) async {
-        await tester.tap(find.byKey(ValueKey(i)));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(BoardView),
+            matching: find.byKey(ValueKey(i)),
+          ),
+        );
         await tester.pump();
       }
 

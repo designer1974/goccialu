@@ -83,11 +83,15 @@ class HomeScreen extends StatelessWidget {
                         child: Row(
                           children: [
                             Expanded(
-                              child: Text(
-                                'Goccialù',
-                                style: title.copyWith(
-                                  fontSize: 19,
-                                  color: white,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  'Goccialù',
+                                  style: title.copyWith(
+                                    fontSize: 19,
+                                    color: white,
+                                  ),
                                 ),
                               ),
                             ),
@@ -144,9 +148,16 @@ class HomeScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              t('level', level),
-                              style: title.copyWith(fontSize: 25, color: white),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                t('level', level),
+                                style: title.copyWith(
+                                  fontSize: 25,
+                                  color: white,
+                                ),
+                              ),
                             ),
                             const SizedBox(height: 6),
                             Text(
