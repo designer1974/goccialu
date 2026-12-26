@@ -3,7 +3,7 @@ on:
   push:
     branches: [prova]
 permissions:
-  contents: read
+  contents: write
 jobs:
   foto:
     runs-on: ubuntu-latest
@@ -16,11 +16,13 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test --update-goldens
-      - uses: actions/upload-artifact@v4
+      # Le foto vanno nel ramo "foto", separato dal codice
+      - name: Salva le foto
         if: always()
-        with:
-          name: foto
-          path: |
-            test/foto
-            test/failures
-          retention-days: 3
+        run: |
+          mkdir -p /tmp/foto && cp test/foto/*.png /tmp/foto/ || true
+          git config user.name designer1974
+          git config user.email designer1974@users.noreply.github.com
+          git checkout -q --orphan foto && git rm -rfq --cached . && git clean -fdqx
+          cp /tmp/foto/*.png . && git add ./*.png
+          git commit -qm "Foto delle schermate" && git push -qf origin foto

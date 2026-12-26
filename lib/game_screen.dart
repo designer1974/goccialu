@@ -811,6 +811,7 @@ class BoardView extends StatelessWidget {
         key: ValueKey(i),
         rect: rects[i].shift(offset),
         child: Semantics(
+          container: true,
           button: true,
           selected: game.selected == i,
           label: _describe(b, i),

@@ -586,9 +586,11 @@ class StyleScreen extends StatelessWidget {
                         children: [
                           for (var k = 0; k < 3; k++)
                             Container(
-                              width: 13,
+                              width: 11,
                               height: 34,
-                              margin: const EdgeInsets.symmetric(horizontal: 2),
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 1.5,
+                              ),
                               decoration: BoxDecoration(
                                 color: themes[i].liquids[k],
                                 borderRadius: const BorderRadius.vertical(

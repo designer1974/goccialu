@@ -79,6 +79,7 @@ class Tap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
+    container: true,
     button: true,
     enabled: onTap != null,
     selected: selected,
