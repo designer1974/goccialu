@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'engine.dart';
+import 'i18n.dart';
 import 'theme.dart';
 
 final store = Store();
@@ -23,12 +25,38 @@ class Store extends ChangeNotifier {
   int bestTimed = 0;
   int zenSeed = 1;
   int skippedBuild = 0;
+
+  /// Lingua scelta; null = quella del telefono.
+  String? lang;
   int shape = 0;
   int theme = 0;
   bool symbols = true;
   bool sound = true;
   bool vibration = true;
   Map<String, dynamic>? saved;
+
+  void applyLanguage() =>
+      language = languageOf(
+        lang ?? WidgetsBinding.instance.platformDispatcher.locale.languageCode,
+      );
+
+  /// Livelli finiti nel gruppo di 5 che contiene [level].
+  int medalSteps(int level) {
+    final first = (level - 1) ~/ levelsPerMedal * levelsPerMedal + 1;
+    var n = 0;
+    for (var i = first; i < first + levelsPerMedal; i++) {
+      if (stars.containsKey(i)) n++;
+    }
+    return n;
+  }
+
+  int get medals {
+    var n = 0;
+    for (var l = 1; l <= levelCount; l += levelsPerMedal) {
+      if (medalSteps(l) == levelsPerMedal) n++;
+    }
+    return n;
+  }
 
   GameTheme get look => themes[theme];
 
@@ -52,6 +80,7 @@ class Store extends ChangeNotifier {
       sound = m['sound'] as bool;
       vibration = m['vibration'] as bool;
       skippedBuild = m['skippedBuild'] as int? ?? 0;
+      lang = m['lang'] as String?;
       saved = m['saved'] as Map<String, dynamic>?;
     } catch (e) {
       debugPrint('Salvataggio non leggibile: $e');
@@ -70,6 +99,7 @@ class Store extends ChangeNotifier {
         'bestTimed': bestTimed,
         'zenSeed': zenSeed,
         'skippedBuild': skippedBuild,
+        'lang': lang,
         'shape': shape,
         'theme': theme,
         'symbols': symbols,
@@ -84,17 +114,17 @@ class Store extends ChangeNotifier {
 
   /// Il primo di ogni gruppo è sempre aperto.
   bool isOpen(int level) =>
-      level % 10 == 1 ||
+      level % levelsPerGroup == 1 ||
       stars.containsKey(level) ||
       stars.containsKey(level - 1);
 
   int get currentLevel {
     final s = saved?['level'];
     if (s is int) return s;
-    for (var n = 1; n <= 40; n++) {
+    for (var n = 1; n <= levelCount; n++) {
       if (!stars.containsKey(n)) return n;
     }
-    return 40;
+    return levelCount;
   }
 
   /// Sfide del giorno di fila, contando oggi o, se manca, da ieri.

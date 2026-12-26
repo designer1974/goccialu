@@ -60,17 +60,6 @@ const themes = [
   ]),
 ];
 
-const colorNames = [
-  'corallo',
-  'giallo',
-  'verde',
-  'azzurro',
-  'viola',
-  'rosa',
-  'marrone',
-  'grigio',
-];
-
 const title = TextStyle(
   fontFamily: 'Unbounded',
   fontWeight: FontWeight.w700,

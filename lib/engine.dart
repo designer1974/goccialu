@@ -6,11 +6,10 @@ import 'dart:math' as math;
 
 const int capacity = 4;
 
-enum Difficulty { facile, medio, difficile, esperto }
+enum Difficulty { facile, medio, difficile, esperto, maestro }
 
 extension DifficultyInfo on Difficulty {
-  String get label => const ['Facile', 'Medio', 'Difficile', 'Esperto'][index];
-  String get letter => 'FMDE'[index];
+  String get letter => FriendCode.letters[index];
 }
 
 typedef Move = (int, int);
@@ -21,19 +20,28 @@ bool isDone(List<int> t) =>
 /// Una posizione di gioco. Ogni vaso va dal fondo alla cima.
 /// Il contenitore magico, se c'è, ha indice [magicIndex].
 class Board {
-  const Board(this.tubes, [this.magic]);
+  const Board(this.tubes, [this.magic, this.locks = const []]);
 
   factory Board.decode(String s) {
     List<int> read(String t) => t.split('').map(int.parse).toList();
-    final parts = s.split('*');
+    final whole = s.split('#');
+    final parts = whole[0].split('*');
     return Board(
       parts[0].split('/').map((t) => t.isEmpty ? <int>[] : read(t)).toList(),
       parts.length < 2 ? null : (parts[1].isEmpty ? <int>[] : read(parts[1])),
+      whole.length < 2 ? const [] : read(whole[1]),
     );
   }
 
   final List<List<int>> tubes;
   final List<int>? magic;
+
+  /// Vasi con il lucchetto: si aprono dopo tanti colori completati.
+  final List<int> locks;
+
+  int get doneCount => tubes.where(isDone).length;
+  int lockOf(int i) => i < locks.length && i < tubes.length ? locks[i] : 0;
+  bool isLocked(int i) => lockOf(i) > doneCount;
 
   int get magicIndex => tubes.length;
   int get count => tubes.length + (magic == null ? 0 : 1);
@@ -43,28 +51,32 @@ class Board {
   bool get solved =>
       (magic?.isEmpty ?? true) && tubes.every((t) => t.isEmpty || isDone(t));
 
-  Board withMagic() => Board(tubes, <int>[]);
-  Board withTube() => Board([...tubes, <int>[]], magic);
+  Board withMagic() => Board(tubes, <int>[], locks);
+  Board withTube() => Board([...tubes, <int>[]], magic, locks);
 
   String encode() =>
       tubes.map((t) => t.join()).join('/') +
-      (magic == null ? '' : '*${magic!.join()}');
+      (magic == null ? '' : '*${magic!.join()}') +
+      (locks.isEmpty ? '' : '#${locks.join()}');
 
   /// Uguale per posizioni che differiscono solo nell'ordine dei vasi.
   String get key {
-    final k = tubes.map((t) => t.join()).toList()..sort();
+    final k = [
+      for (var i = 0; i < tubes.length; i++)
+        (isLocked(i) ? 'L${locks[i]}' : '') + tubes[i].join(),
+    ]..sort();
     return k.join('/') + (magic == null ? '' : '*${magic!.join()}');
   }
 
   bool canTake(int i) {
     final t = at(i);
-    return t.isNotEmpty && (isMagic(i) || !isDone(t));
+    return t.isNotEmpty && !isLocked(i) && (isMagic(i) || !isDone(t));
   }
 
   /// Versa da [from] a [to]. Restituisce null se la mossa non è valida.
   /// Nel magico entra qualsiasi colore; quando si svuota, sparisce.
   Board? pour(int from, int to) {
-    if (from == to || !canTake(from)) return null;
+    if (from == to || !canTake(from) || isLocked(to)) return null;
     final s = at(from), d = at(to);
     if (d.length >= capacity) return null;
     final color = s.last;
@@ -81,7 +93,11 @@ class Board {
         i == from ? newS : (i == to ? newD : old);
     var m = magic == null ? null : pick(magicIndex, magic!);
     if (isMagic(from) && newS.isEmpty) m = null;
-    return Board([for (var i = 0; i < tubes.length; i++) pick(i, tubes[i])], m);
+    return Board(
+      [for (var i = 0; i < tubes.length; i++) pick(i, tubes[i])],
+      m,
+      locks,
+    );
   }
 }
 
@@ -103,7 +119,8 @@ class _Node {
 }
 
 /// Ricerca in profondità. Oltre [limit] posizioni si arrende (unknown).
-Solution solve(Board start, {int limit = 30000}) {
+/// Con [shuffle] prova strade diverse, per cercarne una più corta.
+Solution solve(Board start, {int limit = 30000, SeededRandom? shuffle}) {
   final seen = <String>{start.key};
   final stack = <_Node>[_Node(start, null, null)];
   while (stack.isNotEmpty) {
@@ -124,6 +141,7 @@ Solution solve(Board start, {int limit = 30000}) {
       final single = !b.isMagic(i) && s.every((c) => c == s.first);
       var emptyTried = false;
       for (var j = 0; j < b.count; j++) {
+        if (b.isLocked(j)) continue;
         final isEmptyTube = !b.isMagic(j) && b.at(j).isEmpty;
         if (isEmptyTube) {
           if (emptyTried || single) continue;
@@ -137,6 +155,16 @@ Solution solve(Board start, {int limit = 30000}) {
                 ? toEmpty
                 : toColor)
             .add(_Node(next, node, (i, j)));
+      }
+    }
+    if (shuffle != null) {
+      for (final l in [toMagic, toEmpty, toColor]) {
+        for (var i = l.length - 1; i > 0; i--) {
+          final j = shuffle.next(i + 1);
+          final t = l[i];
+          l[i] = l[j];
+          l[j] = t;
+        }
       }
     }
     stack
@@ -161,39 +189,74 @@ class SeededRandom {
   }
 }
 
-class LevelSpec {
-  const LevelSpec(this.difficulty, this.colors, this.empty);
+const levelCount = 100;
+const levelsPerGroup = 20;
 
+/// Ogni 5 livelli si vince una medaglia.
+const levelsPerMedal = 5;
+
+class LevelSpec {
+  const LevelSpec(
+    this.difficulty,
+    this.colors,
+    this.empty, {
+    this.hidden = false,
+    this.lockedEmpty = 0,
+    this.lockedFull = 0,
+  });
+
+  /// Livelli casuali: sfida del giorno e amici.
   factory LevelSpec.of(Difficulty d) => switch (d) {
-    Difficulty.facile => const LevelSpec(Difficulty.facile, 4, 2),
-    Difficulty.medio => const LevelSpec(Difficulty.medio, 5, 2),
-    Difficulty.difficile => const LevelSpec(Difficulty.difficile, 6, 1),
-    Difficulty.esperto => const LevelSpec(Difficulty.esperto, 8, 2),
+    Difficulty.facile => LevelSpec(d, 5, 2),
+    Difficulty.medio => LevelSpec(d, 6, 1),
+    Difficulty.difficile => LevelSpec(d, 7, 1),
+    Difficulty.esperto => LevelSpec(d, 8, 1, hidden: true),
+    Difficulty.maestro => LevelSpec(d, 8, 1, hidden: true, lockedFull: 1),
   };
 
-  /// I 40 livelli del percorso.
+  /// Il percorso: ogni 5 livelli cambia qualcosa.
   factory LevelSpec.level(int n) {
-    final d = Difficulty.values[((n - 1) ~/ 10).clamp(0, 3)];
-    if (n <= 2) return LevelSpec(d, 2, 2);
-    if (n <= 5) return LevelSpec(d, 3, 2);
-    if (n > 10 && n <= 13) return LevelSpec(d, 4, 2);
-    return LevelSpec.of(d);
+    final d = Difficulty.values[((n - 1) ~/ levelsPerGroup).clamp(0, 4)];
+    final step = (n - 1) % levelsPerMedal;
+    return switch ((n - 1) ~/ levelsPerMedal) {
+      0 => LevelSpec(d, 3 + step.clamp(0, 2), step < 2 ? 2 : 1),
+      1 => LevelSpec(d, step < 2 ? 5 : 6, 1),
+      2 => LevelSpec(d, 6, 1, lockedEmpty: 1),
+      3 => LevelSpec(d, 6, 1, hidden: true),
+      4 => LevelSpec(d, 7, 1),
+      5 => LevelSpec(d, 6, 1, lockedFull: 1),
+      6 => LevelSpec(d, 7, 1, hidden: true, lockedEmpty: 1),
+      7 => LevelSpec(d, 7, 1, lockedFull: 1),
+      8 => LevelSpec(d, 8, 1),
+      9 => LevelSpec(d, 7, 1, hidden: true),
+      10 => LevelSpec(d, 8, 1, lockedEmpty: 1),
+      11 => LevelSpec(d, 7, 1, hidden: true, lockedFull: 1),
+      12 => LevelSpec(d, 8, 1, lockedFull: 1),
+      13 => LevelSpec(d, 8, 1, hidden: true),
+      14 => LevelSpec(d, 7, 1, lockedFull: 2),
+      15 => LevelSpec(d, 8, 1, hidden: true, lockedEmpty: 1),
+      16 => LevelSpec(d, 8, 1, lockedFull: 1),
+      17 => LevelSpec(d, 8, 1, hidden: true),
+      18 => LevelSpec(d, 8, 1, hidden: true, lockedFull: 1),
+      _ => LevelSpec(d, 8, 1, hidden: true, lockedFull: 2),
+    };
   }
 
   final Difficulty difficulty;
   final int colors;
   final int empty;
 
-  /// Nei livelli difficili l'aiuto è il contenitore magico.
-  bool get hasMagic => difficulty.index >= Difficulty.difficile.index;
+  /// Si vede solo il colore in cima.
+  final bool hidden;
+  final int lockedEmpty;
+  final int lockedFull;
 
-  /// Nei livelli esperto si vede solo il colore in cima.
-  bool get hidden => difficulty == Difficulty.esperto;
+  /// Nei livelli difficili l'aiuto è il contenitore magico.
+  bool get hasMagic => colors >= 7 || lockedFull > 0;
 }
 
-/// Crea un livello che ha sicuramente una soluzione.
-Board generate(LevelSpec spec, int seed) {
-  final rnd = SeededRandom(seed * 7919 + spec.colors * 31 + spec.empty);
+/// Mescola i colori senza controllare se si può risolvere.
+Board shuffled(LevelSpec spec, SeededRandom rnd) {
   for (;;) {
     final units = [
       for (var c = 0; c < spec.colors; c++)
@@ -205,12 +268,31 @@ Board generate(LevelSpec spec, int seed) {
       units[i] = units[j];
       units[j] = t;
     }
-    final b = Board([
-      for (var i = 0; i < spec.colors; i++)
-        units.sublist(i * capacity, (i + 1) * capacity),
-      for (var i = 0; i < spec.empty; i++) <int>[],
-    ]);
-    if (b.tubes.any(isDone)) continue;
+    final b = Board(
+      [
+        for (var i = 0; i < spec.colors; i++)
+          units.sublist(i * capacity, (i + 1) * capacity),
+        for (var i = 0; i < spec.empty + spec.lockedEmpty; i++) <int>[],
+      ],
+      null,
+      [
+        if (spec.lockedEmpty + spec.lockedFull > 0) ...[
+          for (var i = 0; i < spec.colors; i++)
+            i >= spec.colors - spec.lockedFull ? spec.colors - i : 0,
+          for (var i = 0; i < spec.empty; i++) 0,
+          for (var i = 0; i < spec.lockedEmpty; i++) 2,
+        ],
+      ],
+    );
+    if (!b.tubes.any(isDone)) return b;
+  }
+}
+
+/// Crea un livello che ha sicuramente una soluzione.
+Board generate(LevelSpec spec, int seed) {
+  final rnd = SeededRandom(seed * 7919 + spec.colors * 31 + spec.empty);
+  for (;;) {
+    final b = shuffled(spec, rnd);
     if (solve(b).moves != null) return b;
   }
 }
@@ -219,13 +301,14 @@ Board generate(LevelSpec spec, int seed) {
 class FriendCode {
   const FriendCode(this.difficulty, this.seed, [this.target = 0]);
 
+  static const letters = 'FMDEX';
   static const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
   static const maxSeed = 32 * 32 * 32 * 32 * 32;
 
   static FriendCode? parse(String raw) {
     final s = raw.toUpperCase().replaceAll(RegExp('[^0-9A-Z]'), '');
     if (s.length != 8) return null;
-    final d = 'FMDE'.indexOf(s[0]);
+    final d = letters.indexOf(s[0]);
     if (d < 0) return null;
     int? read(String t) {
       var v = 0;

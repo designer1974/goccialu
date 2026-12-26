@@ -5,13 +5,14 @@ import 'package:flutter/widgets.dart';
 
 import 'engine.dart';
 import 'game_screen.dart';
+import 'i18n.dart';
 import 'store.dart';
 import 'theme.dart';
 import 'ui.dart';
 import 'update.dart';
 import 'vessel.dart';
 
-const _weekdays = ['L', 'M', 'M', 'G', 'V', 'S', 'D'];
+String _weekday(int i) => t('wd')[i];
 
 List<DateTime> _week() {
   final n = DateTime.now();
@@ -40,120 +41,151 @@ class _Page extends StatelessWidget {
   );
 }
 
+/// Pagina iniziale fissa: il disegno prende lo spazio che resta.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.onPlay, required this.onFriends});
+  const HomeScreen({
+    super.key,
+    required this.onPlay,
+    required this.onFriends,
+    required this.onHelp,
+  });
   final ValueChanged<Session> onPlay;
   final VoidCallback onFriends;
+  final VoidCallback onHelp;
 
   @override
   Widget build(BuildContext context) {
     final level = store.currentLevel;
     final spec = LevelSpec.level(level);
-    final today = DateTime.now();
+    final today = dayKey(DateTime.now());
     final streak = store.streak;
     return ColoredBox(
       color: white,
-      child: ListView(
-        padding: EdgeInsets.zero,
+      child: Column(
         children: [
-          ColoredBox(
-            color: store.look.ground,
-            child: SafeArea(
-              bottom: false,
-              child: SizedBox(
-                height: 440,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: _HeroPainter(store.look, store.shape),
+          Expanded(
+            child: ColoredBox(
+              color: store.look.ground,
+              child: SafeArea(
+                bottom: false,
+                child: ClipRect(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _HeroPainter(store.look, store.shape),
+                        ),
                       ),
-                    ),
-                    Positioned(
-                      left: 20,
-                      right: 20,
-                      top: 14,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Goccialù',
-                            style: title.copyWith(fontSize: 19, color: white),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: ink,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              children: [
-                                const LineIcon(
-                                  IconKind.star,
-                                  size: 17,
-                                  color: yellow,
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        top: 12,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Goccialù',
+                                style: title.copyWith(
+                                  fontSize: 19,
+                                  color: white,
                                 ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '${store.totalStars} stelle',
-                                  style: strong.copyWith(
-                                    fontSize: 15,
-                                    color: white,
+                              ),
+                            ),
+                            Semantics(
+                              label:
+                                  '${t('stars', store.totalStars)}, '
+                                  '${t('medals', store.medals)}',
+                              excludeSemantics: true,
+                              child: Container(
+                                height: 48,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: ink,
+                                  borderRadius: BorderRadius.circular(24),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const LineIcon(
+                                      IconKind.star,
+                                      size: 18,
+                                      color: yellow,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      '${store.totalStars}',
+                                      style: strong.copyWith(color: white),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    const Medal(size: 22, won: true),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      '${store.medals}',
+                                      style: strong.copyWith(color: white),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            RoundIcon(
+                              label: t('howto'),
+                              icon: IconKind.question,
+                              onTap: onHelp,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Positioned(
+                        right: 20,
+                        bottom: 18,
+                        width: 150,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              t('level', level),
+                              style: title.copyWith(fontSize: 25, color: white),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              t(
+                                'colors',
+                                t('d${spec.difficulty.index}'),
+                                spec.colors,
+                              ),
+                              style: body.copyWith(fontSize: 15, color: white),
+                            ),
+                            const SizedBox(height: 10),
+                            Pill(
+                              store.saved != null || store.stars.isNotEmpty
+                                  ? t('go')
+                                  : t('play'),
+                              color: coral,
+                              onTap:
+                                  () => onPlay(
+                                    Session(GameMode.livello, level: level),
                                   ),
-                                ),
-                              ],
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    Positioned(
-                      right: 20,
-                      bottom: 20,
-                      width: 150,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Livello $level',
-                            style: title.copyWith(fontSize: 25, color: white),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${spec.difficulty.label}, ${spec.colors} colori',
-                            style: body.copyWith(fontSize: 15, color: white),
-                          ),
-                          const SizedBox(height: 12),
-                          Pill(
-                            store.saved != null || store.stars.isNotEmpty
-                                ? 'Continua'
-                                : 'Gioca',
-                            color: coral,
-                            onTap:
-                                () => onPlay(
-                                  Session(GameMode.livello, level: level),
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
             child: Column(
               children: [
                 Tap(
-                  label: 'Sfida del giorno, $streak giorni di fila',
+                  label: '${t('daily')}, ${t('streak', streak)}',
                   onTap: () => onPlay(const Session(GameMode.giorno)),
                   child: Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: yellow,
                       borderRadius: BorderRadius.circular(22),
@@ -164,41 +196,36 @@ class HomeScreen extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                'Sfida del giorno',
+                                t('daily'),
                                 style: strong.copyWith(fontSize: 18),
                               ),
                             ),
                             Text(
-                              streak == 1
-                                  ? '1 giorno'
-                                  : '$streak giorni di fila',
+                              t('streak', streak),
                               style: body.copyWith(fontSize: 14),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         EvenRow([
-                          for (final (i, d) in _week().indexed)
+                          for (final (i, d) in _week().map(dayKey).indexed)
                             Container(
-                              height: 32,
+                              height: 30,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color:
-                                    store.daily.contains(dayKey(d))
+                                    store.daily.contains(d)
                                         ? ink
-                                        : dayKey(d) == dayKey(today)
+                                        : d == today
                                         ? white
                                         : const Color(0xFFFFDD85),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
-                                _weekdays[i],
+                                _weekday(i),
                                 style: strong.copyWith(
                                   fontSize: 14,
-                                  color:
-                                      store.daily.contains(dayKey(d))
-                                          ? white
-                                          : ink,
+                                  color: store.daily.contains(d) ? white : ink,
                                 ),
                               ),
                             ),
@@ -207,21 +234,21 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 EvenRow([
                   _ModeTile(
-                    'Zen',
+                    t('zen'),
                     IconKind.waves,
                     const Color(0xFFBFEBFF),
                     () => onPlay(const Session(GameMode.zen)),
                   ),
                   _ModeTile(
-                    'A tempo',
+                    t('timed'),
                     IconKind.clock,
                     pink,
                     () => onPlay(const Session(GameMode.tempo)),
                   ),
-                  _ModeTile('Con amici', IconKind.friends, mint, onFriends),
+                  _ModeTile(t('friends'), IconKind.friends, mint, onFriends),
                 ]),
               ],
             ),
@@ -244,7 +271,7 @@ class _ModeTile extends StatelessWidget {
     label: name,
     onTap: onTap,
     child: Container(
-      height: 96,
+      height: 84,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: color,
@@ -269,10 +296,14 @@ class _HeroPainter extends CustomPainter {
   final int shape;
 
   @override
-  void paint(Canvas canvas, Size s) {
+  void paint(Canvas canvas, Size real) {
+    // Disegnato per 440 punti di altezza, poi ridotto allo spazio che c'è.
+    final k = real.height / 440;
+    canvas.scale(k);
+    final s = Size(real.width / k, 440);
     const size = Size(112, 230);
     const angle = -1.12;
-    final center = Offset(s.width - 118, 160);
+    final center = Offset(math.min(s.width - 118, 250), 176);
     canvas.drawCircle(center, 170, Paint()..color = const Color(0x1F000000));
     final mouth =
         center +
@@ -322,46 +353,74 @@ class LevelsScreen extends StatefulWidget {
 }
 
 class _LevelsScreenState extends State<LevelsScreen> {
-  late int _tab = ((store.currentLevel - 1) ~/ 10).clamp(0, 3);
+  late int _tab = ((store.currentLevel - 1) ~/ levelsPerGroup).clamp(0, 4);
 
   @override
   Widget build(BuildContext context) {
-    final d = Difficulty.values[_tab];
+    final first = _tab * levelsPerGroup + 1;
     return _Page(
-      color: const [sky, pink, yellow, mint][_tab],
+      color: const [sky, pink, yellow, mint, Color(0xFFD9CCFF)][_tab],
       children: [
-        Text(d.label, style: title),
+        Text(t('d$_tab'), style: title),
         const SizedBox(height: 6),
-        Text(
-          const [
-            'Da 2 a 4 colori, per iniziare',
-            '4 e 5 colori, primi incastri',
-            '6 colori, con il contenitore magico',
-            '8 colori nascosti, vedi solo la cima',
-          ][_tab],
-          style: body,
-        ),
-        const SizedBox(height: 18),
-        EvenRow([
-          for (final x in Difficulty.values)
-            Pill(
-              x.label,
-              height: 48,
-              selected: x == d,
-              color: x == d ? ink : white,
-              onTap: () => setState(() => _tab = x.index),
-            ),
-        ], gap: 6),
-        const SizedBox(height: 26),
+        Text(t('gd$_tab'), style: body),
+        const SizedBox(height: 16),
         Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 14,
-          runSpacing: 20,
+          spacing: 6,
+          runSpacing: 6,
           children: [
-            for (var n = _tab * 10 + 1; n <= _tab * 10 + 10; n++) _level(n),
+            for (final x in Difficulty.values)
+              IntrinsicWidth(
+                child: Pill(
+                  t('d${x.index}'),
+                  height: 48,
+                  wide: true,
+                  selected: x.index == _tab,
+                  color: x.index == _tab ? ink : white,
+                  onTap: () => setState(() => _tab = x.index),
+                ),
+              ),
           ],
         ),
+        const SizedBox(height: 18),
+        for (var n = first; n < first + levelsPerGroup; n += levelsPerMedal)
+          _five(n),
       ],
+    );
+  }
+
+  /// Cinque livelli e la loro medaglia.
+  Widget _five(int first) {
+    final steps = store.medalSteps(first);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+      decoration: BoxDecoration(
+        color: const Color(0x80FFFFFF),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        children: [
+          EvenRow([
+            for (var n = first; n < first + levelsPerMedal; n++) _level(n),
+          ], gap: 8),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Medal(size: 34, won: steps == levelsPerMedal),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  steps == levelsPerMedal
+                      ? t('medalWon')
+                      : t('toMedal', steps, levelsPerMedal),
+                  style: strong,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -369,45 +428,59 @@ class _LevelsScreenState extends State<LevelsScreen> {
     final got = store.stars[n];
     final open = store.isOpen(n);
     final now = store.saved?['level'] == n;
-    final sub =
-        got != null
-            ? (got == 1 ? '1 stella' : '$got stelle')
-            : now
-            ? 'In corso'
-            : open
-            ? 'Aperto'
-            : 'Chiuso';
     final fill = got != null ? 4 : (now ? 2 : 0);
     return Tap(
-      label: 'Livello $n, $sub',
+      label: [
+        t('level', n),
+        if (got != null) t('starsOf', got) else if (now) t('playing'),
+      ].join(', '),
       onTap:
           open
               ? () => widget.onPlay(Session(GameMode.livello, level: n))
               : null,
       child: Opacity(
-        opacity: open ? 1 : .55,
-        child: SizedBox(
-          width: 72,
-          child: Column(
-            children: [
-              SizedBox(
-                width: 72,
-                height: 124,
-                child: CustomPaint(
-                  painter: VesselPainter(
-                    shape: 0,
-                    liquids: store.look.liquids,
-                    layers: List.filled(fill, Layer(const [1, 3, 0, 5][_tab])),
-                  ),
-                  child: Center(
-                    child: Text('$n', style: title.copyWith(fontSize: 20)),
-                  ),
+        opacity: open ? 1 : .5,
+        child: Column(
+          children: [
+            SizedBox(
+              height: 92,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: VesselPainter(
+                  shape: 0,
+                  liquids: store.look.liquids,
+                  layers: List.filled(fill, Layer(const [1, 3, 0, 5, 4][_tab])),
+                ),
+                child: Align(
+                  alignment: const Alignment(0, .2),
+                  child:
+                      open
+                          ? FittedBox(
+                            child: Text(
+                              '$n',
+                              style: title.copyWith(
+                                fontSize: 17,
+                                color: _tab == 4 && fill == 4 ? white : ink,
+                              ),
+                            ),
+                          )
+                          : const LineIcon(IconKind.lock, size: 22),
                 ),
               ),
-              const SizedBox(height: 5),
-              Text(sub, style: body.copyWith(fontSize: 14)),
-            ],
-          ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < 3; i++)
+                  LineIcon(
+                    IconKind.star,
+                    size: 14,
+                    color: i < (got ?? 0) ? ink : const Color(0x3315173A),
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -432,7 +505,7 @@ class StyleScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Il tuo stile', style: title.copyWith(color: white)),
+                  Text(t('yourStyle'), style: title.copyWith(color: white)),
                   const SizedBox(height: 26),
                   Center(
                     child: SizedBox(
@@ -467,12 +540,12 @@ class StyleScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Vaso', style: strong.copyWith(fontSize: 18)),
+              Text(t('shape'), style: strong.copyWith(fontSize: 18)),
               const SizedBox(height: 10),
               EvenRow([
-                for (var i = 0; i < shapeNames.length; i++)
+                for (var i = 0; i < shapeCount; i++)
                   _choice(
-                    shapeNames[i],
+                    t('s$i'),
                     i == store.shape,
                     () {
                       store.shape = i;
@@ -491,12 +564,12 @@ class StyleScreen extends StatelessWidget {
                   ),
               ]),
               const SizedBox(height: 20),
-              Text('Colori', style: strong.copyWith(fontSize: 18)),
+              Text(t('palette'), style: strong.copyWith(fontSize: 18)),
               const SizedBox(height: 10),
               EvenRow([
                 for (var i = 0; i < themes.length; i++)
                   _choice(
-                    themes[i].name,
+                    t('t$i'),
                     i == store.theme,
                     () {
                       store.theme = i;
@@ -530,24 +603,44 @@ class StyleScreen extends StatelessWidget {
                   ),
               ]),
               const SizedBox(height: 20),
-              _toggle(
-                'Simboli sui colori',
-                store.symbols,
-                (v) => store.symbols = v,
+              Text(t('language'), style: strong.copyWith(fontSize: 18)),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var i = 0; i < languages.length; i++)
+                    IntrinsicWidth(
+                      child: Pill(
+                        languageNames[i],
+                        height: 48,
+                        wide: true,
+                        selected: i == language,
+                        color: i == language ? ink : cloud,
+                        onTap: () {
+                          store.lang = languages[i];
+                          store.applyLanguage();
+                          store.save();
+                        },
+                      ),
+                    ),
+                ],
               ),
-              _toggle('Suoni', store.sound, (v) => store.sound = v),
+              const SizedBox(height: 12),
+              _toggle(t('symbols'), store.symbols, (v) => store.symbols = v),
+              _toggle(t('sound'), store.sound, (v) => store.sound = v),
               _toggle(
-                'Vibrazione',
+                t('vibration'),
                 store.vibration,
                 (v) => store.vibration = v,
               ),
               const SizedBox(height: 14),
               Pill(
                 switch (updater.step) {
-                  UpdateStep.checking => 'Cerco aggiornamenti…',
-                  UpdateStep.latest => 'Hai già l’ultima versione',
-                  UpdateStep.offline => 'Senza internet, riprova',
-                  _ => 'Cerca aggiornamenti',
+                  UpdateStep.checking => t('checking'),
+                  UpdateStep.latest => t('latest'),
+                  UpdateStep.offline => t('offline'),
+                  _ => t('update'),
                 },
                 color: cloud,
                 onTap: () => updater.check(manual: true),
@@ -555,7 +648,7 @@ class StyleScreen extends StatelessWidget {
               const SizedBox(height: 8),
               Center(
                 child: Text(
-                  appBuild == 0 ? 'Versione di prova' : 'Versione $appBuild',
+                  t('version', appBuild),
                   style: body.copyWith(fontSize: 14),
                 ),
               ),
@@ -613,7 +706,10 @@ class StyleScreen extends StatelessWidget {
               width: 56,
               height: 32,
               padding: const EdgeInsets.all(4),
-              alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+              alignment:
+                  on
+                      ? AlignmentDirectional.centerEnd
+                      : AlignmentDirectional.centerStart,
               decoration: BoxDecoration(
                 color: on ? ink : const Color(0xFFB4B5C4),
                 borderRadius: BorderRadius.circular(16),
@@ -646,12 +742,9 @@ class ProgressScreen extends StatelessWidget {
     return _Page(
       color: coral,
       children: [
-        Text('Questa settimana', style: title),
+        Text(t('week'), style: title),
         const SizedBox(height: 6),
-        Text(
-          total == 1 ? '1 livello risolto' : '$total livelli risolti',
-          style: body.copyWith(fontSize: 17),
-        ),
+        Text(t('weekSum', total), style: body.copyWith(fontSize: 17)),
         const SizedBox(height: 28),
         EvenRow([
           for (var i = 0; i < 7; i++)
@@ -673,7 +766,7 @@ class ProgressScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(_weekdays[i], style: body),
+                Text(_weekday(i), style: body),
               ],
             ),
         ], gap: 8),
@@ -688,16 +781,17 @@ class ProgressScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               EvenRow([
-                _number('${store.stars.length}', 'livelli finiti'),
-                _number('${store.totalStars}', 'stelle'),
-                _number('${store.bestTimed}', 'record a tempo'),
+                _number('${store.stars.length}', t('nLevels')),
+                _number('${store.totalStars}', t('nStars')),
+                _number('${store.medals}', t('nMedals')),
               ]),
               const SizedBox(height: 20),
-              Text('Traguardi', style: strong.copyWith(fontSize: 18)),
+              Text(t('goals'), style: strong.copyWith(fontSize: 18)),
               const SizedBox(height: 10),
-              _goal('Senza aiuti', store.noAid, 10, mint),
-              _goal('Tutti i livelli', store.stars.length, 40, yellow),
-              _goal('Una settimana di fila', streak, 7, pink),
+              _goal(t('gNoAid'), store.noAid, 50, mint),
+              _goal(t('gAll'), store.stars.length, levelCount, yellow),
+              _goal(t('gStreak'), streak, 7, pink),
+              Text('${t('gTimed')}: ${store.bestTimed}', style: body),
             ],
           ),
         ),
@@ -725,7 +819,7 @@ class ProgressScreen extends StatelessWidget {
             children: [
               Positioned.fill(
                 child: FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   widthFactor: v / goal,
                   child: ColoredBox(color: color),
                 ),
@@ -735,7 +829,7 @@ class ProgressScreen extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(child: Text(name, style: strong)),
-                    Text('$v di $goal', style: body.copyWith(fontSize: 15)),
+                    Text(t('of', v, goal), style: body.copyWith(fontSize: 15)),
                   ],
                 ),
               ),
@@ -770,7 +864,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     if (!mounted) return;
     final code = FriendCode.parse(raw);
     if (code == null) {
-      setState(() => _error = 'Negli appunti non c’è un codice valido');
+      setState(() => _error = t('badPaste'));
     } else {
       _set(code.toString().replaceAll('-', ''));
     }
@@ -779,7 +873,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   void _play() {
     final code = FriendCode.parse(_typed);
     if (code == null) {
-      setState(() => _error = 'Il codice ha 8 caratteri, controllalo');
+      setState(() => _error = t('badCode'));
       return;
     }
     widget.onPlay(Session(GameMode.amici, code: code));
@@ -794,47 +888,50 @@ class _FriendsScreenState extends State<FriendsScreen> {
         Row(
           children: [
             RoundIcon(
-              label: 'Indietro',
+              label: t('back'),
               icon: IconKind.back,
               onTap: widget.onExit,
             ),
             const SizedBox(width: 14),
             Expanded(
-              child: Text('Con amici', style: title.copyWith(fontSize: 26)),
+              child: Text(t('friends'), style: title.copyWith(fontSize: 26)),
             ),
           ],
         ),
         const SizedBox(height: 22),
-        Text('Lancia una sfida', style: strong.copyWith(fontSize: 18)),
+        Text(t('launch'), style: strong.copyWith(fontSize: 18)),
         const SizedBox(height: 4),
-        const Text(
-          'Gioca, poi copia il codice: chi lo usa trova lo stesso livello '
-          'e le tue mosse da battere.',
-          style: body,
-        ),
+        Text(t('launchText'), style: body),
         const SizedBox(height: 12),
-        EvenRow([
-          for (final d in Difficulty.values)
-            Pill(
-              d.label,
-              height: 48,
-              onTap:
-                  () => widget.onPlay(
-                    Session(
-                      GameMode.amici,
-                      code: FriendCode(
-                        d,
-                        math.Random().nextInt(FriendCode.maxSeed),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final d in Difficulty.values)
+              IntrinsicWidth(
+                child: Pill(
+                  t('d${d.index}'),
+                  height: 48,
+                  wide: true,
+                  onTap:
+                      () => widget.onPlay(
+                        Session(
+                          GameMode.amici,
+                          code: FriendCode(
+                            d,
+                            math.Random().nextInt(FriendCode.maxSeed),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-            ),
-        ], gap: 6),
+                ),
+              ),
+          ],
+        ),
         const SizedBox(height: 26),
-        Text('Ho un codice', style: strong.copyWith(fontSize: 18)),
+        Text(t('haveCode'), style: strong.copyWith(fontSize: 18)),
         const SizedBox(height: 10),
         Semantics(
-          label: _typed.isEmpty ? 'Codice vuoto' : 'Codice $_typed',
+          label: t('code', _typed),
           excludeSemantics: true,
           child: Container(
             height: 64,
@@ -882,15 +979,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
         const SizedBox(height: 12),
         EvenRow([
           Pill(
-            'Cancella',
+            t('del'),
             color: white,
             onTap:
                 _typed.isEmpty
                     ? null
                     : () => _set(_typed.substring(0, _typed.length - 1)),
           ),
-          Pill('Incolla', color: white, onTap: _paste),
-          Pill('Gioca', onTap: _play),
+          Pill(t('paste'), color: white, onTap: _paste),
+          Pill(t('play'), onTap: _play),
         ]),
       ],
     );

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'i18n.dart';
 import 'store.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -146,10 +147,7 @@ class Updater extends ChangeNotifier {
       await _install(file);
     } catch (e) {
       debugPrint('Aggiornamento: $e');
-      _set(
-        UpdateStep.failed,
-        'Download non riuscito. Controlla internet e riprova.',
-      );
+      _set(UpdateStep.failed, t('eDownload'));
     } finally {
       client.close(force: true);
     }
@@ -161,11 +159,11 @@ class Updater extends ChangeNotifier {
       'path': file.path,
     });
     if (r != 'ok') {
-      _set(UpdateStep.failed, 'Installazione non avviata. Riprova.');
+      _set(UpdateStep.failed, t('eStart'));
       return;
     }
     _watch?.cancel();
-    _watch = Timer.periodic(const Duration(seconds: 1), (t) async {
+    _watch = Timer.periodic(const Duration(seconds: 1), (timer) async {
       int? s;
       try {
         s = await _channel.invokeMethod<int>('installStatus');
@@ -174,14 +172,14 @@ class Updater extends ChangeNotifier {
       }
       // -100 attesa, -1 conferma aperta, 0 fatto (l'app si riavvia)
       if (s == null || s == -100 || s == -1 || s == 0) return;
-      if (!t.isActive) return;
-      t.cancel();
+      if (!timer.isActive) return;
+      timer.cancel();
       _set(UpdateStep.failed, switch (s) {
-        3 => 'Installazione annullata. Tocca Riprova e poi Installa.',
-        2 => 'Il telefono ha bloccato l’installazione. Controlla i permessi.',
-        4 || 5 || 7 => 'Questa versione non può sostituire quella installata.',
-        6 => 'Spazio insufficiente sul telefono.',
-        _ => 'Installazione non riuscita. Riprova.',
+        3 => t('e3'),
+        2 => t('e2'),
+        4 || 5 || 7 => t('e4'),
+        6 => t('e6'),
+        _ => t('eOther'),
       });
     });
   }
@@ -222,16 +220,16 @@ class UpdateSheet extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Nuova versione', style: title.copyWith(fontSize: 24)),
+                Text(t('newVersion'), style: title.copyWith(fontSize: 24)),
                 const SizedBox(height: 8),
                 Text(switch (u.step) {
-                  UpdateStep.loading =>
-                    'Scarico… ${(u.progress * 100).clamp(0, 100).round()}%',
-                  UpdateStep.installing =>
-                    'Tocca Installa nella finestra di Android. '
-                        'I tuoi progressi restano.',
+                  UpdateStep.loading => t(
+                    'loading',
+                    (u.progress * 100).clamp(0, 100).round(),
+                  ),
+                  UpdateStep.installing => t('installing'),
                   UpdateStep.failed => u.message,
-                  _ => 'Goccialù ${r.build}, $mb MB. I tuoi progressi restano.',
+                  _ => t('newText', r.build, mb),
                 }, style: body),
                 const SizedBox(height: 16),
                 if (loading)
@@ -246,7 +244,7 @@ class UpdateSheet extends StatelessWidget {
                           ),
                           Positioned.fill(
                             child: FractionallySizedBox(
-                              alignment: Alignment.centerLeft,
+                              alignment: AlignmentDirectional.centerStart,
                               widthFactor: u.progress.clamp(0.0, 1.0),
                               child: const ColoredBox(color: yellow),
                             ),
@@ -258,15 +256,15 @@ class UpdateSheet extends StatelessWidget {
                 else ...[
                   Pill(
                     installing
-                        ? 'Installa di nuovo'
+                        ? t('installAgain')
                         : u.step == UpdateStep.failed
-                        ? 'Riprova'
-                        : 'Aggiorna ora',
+                        ? t('retry')
+                        : t('updateNow'),
                     color: coral,
                     onTap: u.download,
                   ),
                   const SizedBox(height: 8),
-                  Pill('Più tardi', color: white, onTap: u.later),
+                  Pill(t('later'), color: white, onTap: u.later),
                 ],
               ],
             ),

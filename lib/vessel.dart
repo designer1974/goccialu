@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import 'theme.dart';
 
-const shapeNames = ['Classico', 'Ampolla', 'Beuta', 'Calice'];
+const shapeCount = 4;
 const magicShape = 1;
 
 /// Uno strato di liquido. [amount] va da 0 a 1 durante il travaso.
@@ -169,6 +169,7 @@ class VesselPainter extends CustomPainter {
     this.capped = false,
     this.magic = false,
     this.phase = 0,
+    this.lock = 0,
   });
 
   final int shape;
@@ -187,6 +188,9 @@ class VesselPainter extends CustomPainter {
 
   /// Da 0 a 1, fa scintillare il contenitore magico.
   final double phase;
+
+  /// Colori che mancano per aprire il lucchetto; 0 = aperto.
+  final int lock;
 
   @override
   void paint(Canvas canvas, Size s) {
@@ -262,6 +266,7 @@ class VesselPainter extends CustomPainter {
         Paint()..color = ink,
       );
     }
+    if (lock > 0) _paintLock(canvas, path, s);
     if (thumb > 0) {
       paintThumb(
         canvas,
@@ -285,6 +290,115 @@ class VesselPainter extends CustomPainter {
     }
   }
 
+  void _paintLock(Canvas canvas, Path path, Size s) {
+    canvas.drawPath(path, Paint()..color = const Color(0x8015173A));
+    final w = s.width * .56, c = Offset(s.width / 2, s.height * .56);
+    canvas.drawArc(
+      Rect.fromCenter(
+        center: c - Offset(0, w * .42),
+        width: w * .6,
+        height: w * .8,
+      ),
+      math.pi,
+      math.pi,
+      false,
+      Paint()
+        ..color = white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * .15,
+    );
+    final body = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: c, width: w, height: w * .84),
+      Radius.circular(w * .2),
+    );
+    canvas
+      ..drawRRect(body, Paint()..color = yellow)
+      ..drawRRect(
+        body,
+        Paint()
+          ..color = ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
+    final t = TextPainter(
+      text: TextSpan(
+        text: '$lock',
+        style: strong.copyWith(color: ink, fontSize: w * .6, height: 1),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    t.paint(canvas, c - Offset(t.width / 2, t.height / 2));
+    t.dispose();
+  }
+
   @override
   bool shouldRepaint(VesselPainter o) => true;
+}
+
+/// Medaglia d'oro con la stella; grigia finché non è vinta.
+void paintMedal(Canvas canvas, Size s, {required bool won}) {
+  final w = s.width, h = s.height;
+  Path ribbon(double x, double lean) =>
+      Path()
+        ..moveTo(w * x, 0)
+        ..lineTo(w * (x + .24), 0)
+        ..lineTo(w * (x + .24 + lean), h * .5)
+        ..lineTo(w * (x + lean), h * .5)
+        ..close();
+  final fill = Paint();
+  canvas
+    ..drawPath(
+      ribbon(.14, .16),
+      fill..color = won ? const Color(0xFFE5402B) : const Color(0xFF9A9BAE),
+    )
+    ..drawPath(
+      ribbon(.62, -.16),
+      fill..color = won ? const Color(0xFF2B3BE8) : const Color(0xFFB4B5C4),
+    );
+  final c = Offset(w / 2, h * .64), r = w * .34;
+  canvas
+    ..drawCircle(
+      c,
+      r,
+      fill..color = won ? const Color(0xFFFFC531) : const Color(0xFFD5D6E0),
+    )
+    ..drawCircle(
+      c,
+      r,
+      Paint()
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * .06,
+    );
+  final star =
+      Path()..addPolygon([
+        for (var i = 0; i < 10; i++)
+          c +
+              Offset.fromDirection(
+                -math.pi / 2 + i * math.pi / 5,
+                r * (i.isEven ? .66 : .29),
+              ),
+      ], true);
+  canvas.drawPath(star, fill..color = won ? white : const Color(0xFF9A9BAE));
+}
+
+class Medal extends StatelessWidget {
+  const Medal({super.key, required this.size, required this.won});
+  final double size;
+  final bool won;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size(size, size * 1.15), painter: _MedalPainter(won));
+}
+
+class _MedalPainter extends CustomPainter {
+  const _MedalPainter(this.won);
+  final bool won;
+
+  @override
+  void paint(Canvas canvas, Size size) => paintMedal(canvas, size, won: won);
+
+  @override
+  bool shouldRepaint(_MedalPainter o) => o.won != won;
 }

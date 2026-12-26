@@ -23,18 +23,22 @@ class Pour {
 enum Outlook { open, dead, unknown }
 
 class Game {
-  Game(this.spec, Board start) : history = [start] {
+  Game(this.spec, Board start, {this.target}) : history = [start] {
     hidden = [
       for (final t in start.tubes) spec.hidden ? math.max(0, t.length - 1) : 0,
     ];
   }
 
   /// Riprende una partita salvata; null se i dati non sono validi.
-  static Game? restore(LevelSpec spec, Map<String, dynamic> data) {
+  static Game? restore(
+    LevelSpec spec,
+    Map<String, dynamic> data, {
+    int? target,
+  }) {
     try {
       final boards =
           (data['h'] as List).map((e) => Board.decode(e as String)).toList();
-      final g = Game(spec, boards.first);
+      final g = Game(spec, boards.first, target: target);
       for (final b in boards) {
         g._reveal(b);
       }
@@ -54,6 +58,9 @@ class Game {
   };
 
   final LevelSpec spec;
+
+  /// Mosse massime per le 3 stelle; null se non contano.
+  final int? target;
   List<Board> history;
   int pos = 0;
   int? selected;
@@ -72,7 +79,15 @@ class Game {
   bool get helperUsed => history.take(pos + 1).any(_hasHelper);
   int get moves => pos - (helperUsed ? 1 : 0);
   int get aids => hints + (helperUsed ? 1 : 0);
-  int get stars => aids == 0 ? 3 : (aids <= 2 ? 2 : 1);
+  int get stars {
+    final late = target != null && moves > target!;
+    return (3 - (late ? 1 : 0) - (aids > 0 ? 1 : 0) - (aids > 2 ? 1 : 0)).clamp(
+      1,
+      3,
+    );
+  }
+
+  int get colorsLeft => spec.colors - board.doneCount;
 
   /// Ricorda l'intera strada trovata: così i consigli successivi proseguono
   /// sullo stesso percorso e non girano in tondo.

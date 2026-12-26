@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'game_screen.dart';
+import 'i18n.dart';
 import 'screens.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -22,6 +23,7 @@ Future<void> main() async {
   });
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await store.load();
+  store.applyLanguage();
   await Feel.init();
   runApp(const GoccialuApp());
   unawaited(updater.check());
@@ -46,7 +48,7 @@ class GoccialuApp extends StatelessWidget {
   );
 }
 
-enum _View { gioca, livelli, stile, progressi, amici, partita }
+enum _View { gioca, livelli, stile, progressi, amici, partita, aiuto }
 
 /// Tiene insieme le schede, la partita e il tasto Indietro.
 class Shell extends StatefulWidget {
@@ -87,18 +89,21 @@ class _ShellState extends State<Shell> {
           return AnnotatedRegion<SystemUiOverlayStyle>(
             value:
                 dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-            child: Stack(
-              children: [
-                Column(
-                  children: [
-                    Expanded(child: _body()),
-                    if (_view.index < 4) _nav(context),
-                  ],
-                ),
-                // Mai durante una partita.
-                if (updater.open && _view.index < 4)
-                  const Positioned.fill(child: _LiveUpdate()),
-              ],
+            child: Directionality(
+              textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+              child: Stack(
+                children: [
+                  Column(
+                    children: [
+                      Expanded(child: _body()),
+                      if (_view.index < 4) _nav(context),
+                    ],
+                  ),
+                  // Mai durante una partita.
+                  if (updater.open && _view.index < 4)
+                    const Positioned.fill(child: _LiveUpdate()),
+                ],
+              ),
             ),
           );
         },
@@ -107,7 +112,11 @@ class _ShellState extends State<Shell> {
   );
 
   Widget _body() => switch (_view) {
-    _View.gioca => HomeScreen(onPlay: _play, onFriends: () => _go(_View.amici)),
+    _View.gioca => HomeScreen(
+      onPlay: _play,
+      onFriends: () => _go(_View.amici),
+      onHelp: () => _go(_View.aiuto),
+    ),
     _View.livelli => LevelsScreen(onPlay: _play),
     // Senza const: devono ridisegnarsi quando cambiano le preferenze.
     // ignore: prefer_const_constructors
@@ -115,6 +124,7 @@ class _ShellState extends State<Shell> {
     // ignore: prefer_const_constructors
     _View.progressi => ProgressScreen(),
     _View.amici => FriendsScreen(onPlay: _play, onExit: () => _go(_View.gioca)),
+    _View.aiuto => HelpSheet(onClose: () => _go(_View.gioca)),
     _View.partita => GameScreen(
       key: ValueKey(_round),
       session: _session!,
@@ -132,7 +142,7 @@ class _ShellState extends State<Shell> {
         child: EvenRow([
           for (final v in _View.values.take(4))
             Pill(
-              const ['Gioca', 'Livelli', 'Stile', 'Progressi'][v.index],
+              t(const ['play', 'levels', 'style', 'progress'][v.index]),
               height: 48,
               selected: v == _view,
               color: v == _view ? ink : white,

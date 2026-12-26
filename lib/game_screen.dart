@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 
 import 'engine.dart';
 import 'game.dart';
+import 'i18n.dart';
+import 'levels.dart';
 import 'store.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -93,16 +95,16 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     GameMode.livello => LevelSpec.level(_s.level),
     GameMode.giorno => LevelSpec.of(
       const [
-        Difficulty.facile,
-        Difficulty.facile,
         Difficulty.medio,
         Difficulty.medio,
         Difficulty.difficile,
         Difficulty.difficile,
         Difficulty.esperto,
+        Difficulty.esperto,
+        Difficulty.maestro,
       ][DateTime.now().weekday - 1],
     ),
-    GameMode.zen => LevelSpec.of(Difficulty.medio),
+    GameMode.zen => const LevelSpec(Difficulty.facile, 6, 2),
     GameMode.tempo => LevelSpec.of(Difficulty.facile),
     GameMode.amici => LevelSpec.of(_s.code!.difficulty),
   };
@@ -111,10 +113,15 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     final spec = _spec;
     final data = store.saved;
     Game? old;
-    if (resume && _s.mode == GameMode.livello && data?['level'] == _s.level) {
-      old = Game.restore(spec, data!);
+    if (_s.mode == GameMode.livello) {
+      final (board, target) = levelData[_s.level - 1];
+      if (resume && data?['level'] == _s.level && data?['v'] == levelSet) {
+        old = Game.restore(spec, data!, target: target);
+      }
+      _game = old ?? Game(spec, Board.decode(board), target: target);
+    } else {
+      _game = Game(spec, generate(spec, _seed));
     }
-    _game = old ?? Game(spec, generate(spec, _seed));
     _pouring = null;
     _joyful = null;
     _finished = false;
@@ -146,7 +153,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
 
   void _autosave() {
     if (_s.mode != GameMode.livello || _game.won) return;
-    store.saved = {..._game.toJson(), 'level': _s.level};
+    store.saved = {..._game.toJson(), 'level': _s.level, 'v': levelSet};
     store.save();
   }
 
@@ -196,12 +203,17 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     _gained = _game.stars;
     if (_s.mode == GameMode.tempo) _solved++;
     if (_s.mode == GameMode.zen) store.zenSeed++;
+    final before = _s.mode == GameMode.livello ? store.medalSteps(_s.level) : 0;
     store.recordWin(
       level: _s.mode == GameMode.livello ? _s.level : null,
       isDaily: _s.mode == GameMode.giorno,
       gained: _gained,
       clean: _game.aids == 0,
     );
+    _medal =
+        _s.mode == GameMode.livello &&
+        before < levelsPerMedal &&
+        store.medalSteps(_s.level) == levelsPerMedal;
     _winDelay = Timer(const Duration(milliseconds: 1100), () {
       if (!mounted || _timeUp) return;
       Feel.play(Sfx.vittoria);
@@ -217,6 +229,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   bool _showWin = false;
+  bool _medal = false;
+  bool _help = false;
+
+  /// Nei gruppi difficili il gioco non avvisa da solo dei vicoli ciechi.
+  bool get _warns =>
+      _s.mode != GameMode.livello ||
+      _game.spec.difficulty.index < Difficulty.difficile.index;
 
   void _change(VoidCallback f) {
     if (_finished || _timeUp) return;
@@ -237,8 +256,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     if (_game.useHint()) return;
     _note =
         _game.outlook == Outlook.dead
-            ? 'Da qui non c’è soluzione'
-            : 'Questa è difficile anche per me';
+            ? t(_game.helperSaves ? 'stuckHelp' : 'noSolution', _helperName)
+            : t('tooHard');
   });
 
   @override
@@ -260,6 +279,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                 children: [
                   _header(),
                   const SizedBox(height: 10),
+                  _goal(),
+                  const SizedBox(height: 8),
                   _status(),
                   Expanded(child: _board()),
                   Timeline(
@@ -274,6 +295,10 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
             ),
           ),
           if (_showWin || _timeUp) Positioned.fill(child: _result()),
+          if (_help)
+            Positioned.fill(
+              child: HelpSheet(onClose: () => setState(() => _help = false)),
+            ),
         ],
       ),
     );
@@ -281,28 +306,22 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
 
   Widget _header() {
     final name = switch (_s.mode) {
-      GameMode.livello => 'Livello ${_s.level}',
-      GameMode.giorno => 'Sfida del giorno',
-      GameMode.zen => 'Zen',
+      GameMode.livello => t('level', _s.level),
+      GameMode.giorno => t('daily'),
+      GameMode.zen => t('zen'),
       GameMode.tempo => '${_left ~/ 60}:${'${_left % 60}'.padLeft(2, '0')}',
-      GameMode.amici => 'Sfida tra amici',
+      GameMode.amici => t('friends'),
     };
     final m = _game.moves;
-    final target = _s.code?.target ?? 0;
+    final target = _game.target ?? _s.code?.target ?? 0;
     final sub = switch (_s.mode) {
-      GameMode.zen => 'Senza fretta, senza punti',
-      GameMode.tempo => _solved == 1 ? '1 risolto' : '$_solved risolti',
-      _ =>
-        '${m == 1 ? '1 mossa' : '$m mosse'}'
-            '${target > 0 ? ', da battere $target' : ''}',
+      GameMode.zen => t('zenSub'),
+      GameMode.tempo => t('solved', _solved),
+      _ => target > 0 ? t('movesOf', m, target) : t('moves', m),
     };
     return Row(
       children: [
-        RoundIcon(
-          label: 'Esci dalla partita',
-          icon: IconKind.back,
-          onTap: widget.onExit,
-        ),
+        RoundIcon(label: t('exit'), icon: IconKind.back, onTap: widget.onExit),
         Expanded(
           child: Column(
             children: [
@@ -321,7 +340,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           ),
         ),
         RoundIcon(
-          label: 'Simboli sui colori',
+          label: t('howto'),
+          icon: IconKind.question,
+          onTap: () => setState(() => _help = true),
+        ),
+        const SizedBox(width: 6),
+        RoundIcon(
+          label: t('symbols'),
           icon: IconKind.symbols,
           on: store.symbols,
           onTap:
@@ -334,9 +359,59 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     );
   }
 
+  String get _helperName => t(_game.spec.hasMagic ? 'magic' : 'extra');
+
+  /// Quanto manca: colori da finire e medaglia ogni 5 livelli.
+  Widget _goal() {
+    final all = _game.spec.colors, left = _game.colorsLeft;
+    final text = strong.copyWith(fontSize: 15, color: white);
+    final steps = store.medalSteps(_s.level);
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(t('left', left), style: text)),
+            if (_s.mode == GameMode.livello)
+              Semantics(
+                label: t('toMedal', steps, levelsPerMedal),
+                excludeSemantics: true,
+                child: Row(
+                  children: [
+                    Medal(size: 24, won: steps == levelsPerMedal),
+                    const SizedBox(width: 6),
+                    for (var i = 0; i < levelsPerMedal; i++)
+                      Container(
+                        width: 12,
+                        height: 12,
+                        margin: const EdgeInsetsDirectional.only(start: 3),
+                        decoration: BoxDecoration(
+                          color: i < steps ? yellow : ink,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        EvenRow([
+          for (var i = 0; i < all; i++)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              height: 8,
+              decoration: BoxDecoration(
+                color: i < all - left ? yellow : ink,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+        ], gap: 4),
+      ],
+    );
+  }
+
   Widget _status() {
     final g = _game;
-    final helper = g.spec.hasMagic ? 'contenitore magico' : 'vaso in più';
     String text;
     var color = mint;
     VoidCallback? action;
@@ -345,25 +420,25 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       color = yellow;
     } else if (g.hint != null) {
       String name(int i) =>
-          g.board.isMagic(i) ? 'contenitore magico' : 'vaso ${i + 1}';
-      text = 'Versa: ${name(g.hint!.$1)} → ${name(g.hint!.$2)}';
+          g.board.isMagic(i) ? t('magic') : t('vessel', i + 1);
+      text = t('pour', name(g.hint!.$1), name(g.hint!.$2));
       color = yellow;
-    } else if (g.outlook == Outlook.dead) {
+    } else if (_warns && g.outlook == Outlook.dead) {
       color = const Color(0xFFFFB0A5);
       if (g.helperSaves) {
-        text = 'Bloccato? Usa il $helper';
+        text = t('stuckHelp', _helperName);
         action = _helper;
       } else {
         final n = g.stepsBack;
-        text = 'Vicolo cieco: torna indietro di $n';
+        text = t('deadEnd', n);
         action = () => _change(() => g.goTo(g.pos - n));
       }
     } else if (g.board.magic != null) {
-      text = 'Il magico accetta ogni colore: poi svuotalo';
+      text = t('magicInfo');
     } else if (g.pos == 0) {
-      text = 'Tocca un vaso, poi dove versare';
+      text = t('firstTap');
     } else {
-      text = 'Si può ancora risolvere';
+      text = t(_warns ? 'stillOk' : 'noWarn');
     }
     final pill = Container(
       constraints: const BoxConstraints(minHeight: 40),
@@ -405,14 +480,16 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     final g = _game;
     final used = g.helperUsed;
     return EvenRow([
-      Pill(
-        'Annulla',
+      IconPill(
+        t('undo'),
+        IconKind.undo,
         onTap: g.pos == 0 ? null : () => _change(() => g.goTo(g.pos - 1)),
       ),
-      Pill('Aiuto', color: coral, onTap: _hint),
-      Pill(
-        used ? 'Usato' : (g.spec.hasMagic ? 'Magico' : '+1 vaso'),
-        color: g.spec.hasMagic && !used ? yellow : ink,
+      IconPill(t('hint'), IconKind.bulb, color: coral, onTap: _hint),
+      IconPill(
+        t(used ? 'used' : (g.spec.hasMagic ? 'magicBtn' : 'extraBtn')),
+        g.spec.hasMagic ? IconKind.magic : IconKind.plus,
+        color: used ? ink : yellow,
         onTap: used ? null : _helper,
       ),
     ]);
@@ -421,22 +498,28 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   Widget _result() {
     final m = _game.moves;
     final target = _s.code?.target ?? 0;
-    final moves = m == 1 ? '1 mossa' : '$m mosse';
-    final head =
-        _timeUp
-            ? 'Tempo scaduto'
-            : (target > 0 && m < target ? 'Sfida vinta!' : 'Tutto in ordine');
+    final best = _game.target;
+    final head = t(
+      _timeUp
+          ? 'timeUp'
+          : _medal
+          ? 'medalWon'
+          : (target > 0 && m < target ? 'beat' : 'allDone'),
+    );
     final text =
         _timeUp
-            ? 'Hai risolto $_solved livelli in 3 minuti. '
-                'Il tuo record è ${store.bestTimed}.'
+            ? t('timedText', _solved, store.bestTimed)
             : target > 0
-            ? 'Hai finito in $moves, il tuo amico in $target.'
-            : 'Hai finito in $moves'
-                '${_game.aids == 0 ? ', senza aiuti.' : '.'}';
+            ? t('beatText', m, target)
+            : best == null
+            ? t('moves', m)
+            : _gained == 3
+            ? t('movesOf', m, best)
+            : '${t('moves', m)}\n${t('target3', best)}';
+    final steps = store.medalSteps(_s.level);
     final canShare =
         !_timeUp && (_s.mode == GameMode.amici || _s.mode == GameMode.giorno);
-    final isLast = _s.mode == GameMode.livello && _s.level == 40;
+    final isLast = _s.mode == GameMode.livello && _s.level == levelCount;
     return ColoredBox(
       color: yellow,
       child: SafeArea(
@@ -451,12 +534,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
               if (_s.mode == GameMode.livello) ...[
                 const SizedBox(height: 14),
                 Semantics(
-                  label: '$_gained stelle su 3',
+                  label: t('starsOf', _gained),
                   child: Row(
                     children: [
                       for (var i = 0; i < 3; i++)
                         Padding(
-                          padding: const EdgeInsets.only(right: 6),
+                          padding: const EdgeInsetsDirectional.only(end: 6),
                           child: LineIcon(
                             IconKind.star,
                             size: 40,
@@ -468,31 +551,38 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                 ),
               ],
               Expanded(
-                child: Center(
-                  child: AspectRatio(
-                    aspectRatio: 1.35,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: EvenRow([
-                        for (var i = 0; i < 3; i++)
-                          CustomPaint(
-                            size: Size.infinite,
-                            painter: VesselPainter(
-                              shape: store.shape,
-                              liquids: store.look.liquids,
-                              layers: List.filled(4, Layer(const [0, 3, 2][i])),
-                              thumb: 1,
-                              capped: true,
-                            ),
-                          ),
-                      ], gap: 18),
-                    ),
-                  ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: _medal ? _bigMedal() : _trophies(),
                 ),
               ),
+              if (_s.mode == GameMode.livello && !_medal) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        t('toMedal', steps, levelsPerMedal),
+                        style: strong.copyWith(fontSize: 17),
+                      ),
+                    ),
+                    for (var i = 0; i < levelsPerMedal; i++)
+                      Container(
+                        width: 18,
+                        height: 18,
+                        margin: const EdgeInsetsDirectional.only(end: 5),
+                        decoration: BoxDecoration(
+                          color: i < steps ? ink : const Color(0xFFE0A512),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    Medal(size: 40, won: steps == levelsPerMedal),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
               if (canShare) ...[
                 Pill(
-                  _copied ? 'Codice copiato: $_code' : 'Copia il codice sfida',
+                  _copied ? t('copied', _code) : t('copy'),
                   color: white,
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: _code));
@@ -503,30 +593,74 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
               ],
               switch (_s.mode) {
                 GameMode.livello when !isLast => Pill(
-                  'Livello ${_s.level + 1}',
+                  t('level', _s.level + 1),
                   onTap:
                       () => widget.onPlay(
                         Session(GameMode.livello, level: _s.level + 1),
                       ),
                 ),
                 GameMode.zen => Pill(
-                  'Ancora uno',
+                  t('again'),
                   onTap: () => widget.onPlay(const Session(GameMode.zen)),
                 ),
                 GameMode.tempo => Pill(
-                  'Riprova',
+                  t('retry'),
                   onTap: () => widget.onPlay(const Session(GameMode.tempo)),
                 ),
                 _ => const SizedBox.shrink(),
               },
+              if (_s.mode == GameMode.livello && _gained < 3) ...[
+                const SizedBox(height: 10),
+                Pill(t('replay'), color: white, onTap: () => widget.onPlay(_s)),
+              ],
               const SizedBox(height: 10),
-              Pill('Torna alla home', color: white, onTap: widget.onExit),
+              Pill(t('home'), color: white, onTap: widget.onExit),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _bigMedal() => LayoutBuilder(
+    builder: (context, box) {
+      final size = math.min(box.maxWidth * .7, box.maxHeight / 1.2);
+      return Center(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: _still ? 1 : .2, end: 1),
+          duration: const Duration(milliseconds: 900),
+          curve: Curves.elasticOut,
+          builder: (_, v, child) => Transform.scale(scale: v, child: child),
+          child: Medal(size: size, won: true),
+        ),
+      );
+    },
+  );
+
+  Widget _trophies() => LayoutBuilder(
+    builder: (context, box) {
+      final h = math.min(box.maxHeight, 220.0);
+      return Center(
+        child: SizedBox(
+          height: h,
+          width: math.min(box.maxWidth, h * 1.4),
+          child: EvenRow([
+            for (var i = 0; i < 3; i++)
+              CustomPaint(
+                size: Size.infinite,
+                painter: VesselPainter(
+                  shape: store.shape,
+                  liquids: store.look.liquids,
+                  layers: List.filled(4, Layer(const [0, 3, 2][i])),
+                  thumb: 1,
+                  capped: true,
+                ),
+              ),
+          ], gap: 18),
+        ),
+      );
+    },
+  );
 
   bool _copied = false;
   String get _code =>
@@ -558,9 +692,10 @@ class BoardView extends StatelessWidget {
 
   /// Posizione di ogni vaso, su una, due o tre righe centrate.
   static List<Rect> layout(Size size, int n) {
-    final rows = n <= 4 ? 1 : (n <= 10 ? 2 : 3);
+    final rows = n <= 4 ? 1 : (n <= 12 ? 2 : 3);
     final perRow = (n / rows).ceil();
-    const gapX = 14.0, gapY = 34.0;
+    final gapX = perRow > 4 ? 8.0 : 14.0;
+    const gapY = 34.0;
     final maxH = (size.height - 40 - gapY * (rows - 1)) / rows;
     final w = math.max(
       24.0,
@@ -618,10 +753,13 @@ class BoardView extends StatelessWidget {
       tube < game.hidden.length && k < game.hidden[tube];
 
   String _describe(Board b, int i) {
-    final t = b.at(i);
-    final name = b.isMagic(i) ? 'Contenitore magico' : 'Vaso ${i + 1}';
-    if (t.isEmpty) return '$name, vuoto';
-    return '$name, dall’alto: ${[for (var k = t.length - 1; k >= 0; k--) !b.isMagic(i) && _isHidden(i, k) ? 'nascosto' : colorNames[t[k]]].join(', ')}';
+    final c = b.at(i);
+    final name = b.isMagic(i) ? t('magic') : t('vessel', i + 1);
+    if (b.isLocked(i)) {
+      return '$name, ${t('lockedC', b.lockOf(i) - b.doneCount)}';
+    }
+    if (c.isEmpty) return '$name, ${t('empty')}';
+    return '$name: ${[for (var k = c.length - 1; k >= 0; k--) !b.isMagic(i) && _isHidden(i, k) ? t('hiddenC') : t('c${c[k]}')].join(', ')}';
   }
 
   @override
@@ -695,6 +833,7 @@ class BoardView extends StatelessWidget {
                   capped: done,
                   magic: isMagic,
                   phase: phase,
+                  lock: b.isLocked(i) ? b.lockOf(i) - b.doneCount : 0,
                 ),
               ),
             ),
@@ -779,72 +918,78 @@ class Timeline extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text('Linea del tempo', style: label)),
-            Text('$position di $length', style: label),
+            Expanded(child: Text(t('timeline'), style: label)),
+            Text(t('of', position, length), style: label),
           ],
         ),
-        LayoutBuilder(
-          builder: (context, box) {
-            final width = box.maxWidth - 24;
-            void pick(Offset o) {
-              if (length == 0) return;
-              final p = ((o.dx - 12) / width * length).round().clamp(0, length);
-              if (p != position) onChanged(p);
-            }
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final width = box.maxWidth - 24;
+              void pick(Offset o) {
+                if (length == 0) return;
+                final p = ((o.dx - 12) / width * length).round().clamp(
+                  0,
+                  length,
+                );
+                if (p != position) onChanged(p);
+              }
 
-            final x = length == 0 ? 0.0 : width * position / length;
-            return Semantics(
-              slider: true,
-              label: 'Linea del tempo',
-              value: '$position',
-              increasedValue: '${math.min(length, position + 1)}',
-              decreasedValue: '${math.max(0, position - 1)}',
-              onIncrease: () => onChanged(math.min(length, position + 1)),
-              onDecrease: () => onChanged(math.max(0, position - 1)),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapDown: (d) => pick(d.localPosition),
-                onHorizontalDragUpdate: (d) => pick(d.localPosition),
-                child: SizedBox(
-                  height: 40,
-                  child: Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [
-                      Container(
-                        height: 8,
-                        margin: const EdgeInsets.symmetric(horizontal: 8),
-                        decoration: BoxDecoration(
-                          color: ink,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                      Container(
-                        height: 8,
-                        width: x + 4,
-                        margin: const EdgeInsets.only(left: 8),
-                        decoration: BoxDecoration(
-                          color: yellow,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                      Positioned(
-                        left: x,
-                        child: Container(
-                          width: 24,
-                          height: 24,
+              final x = length == 0 ? 0.0 : width * position / length;
+              return Semantics(
+                slider: true,
+                label: t('timeline'),
+                value: '$position',
+                increasedValue: '${math.min(length, position + 1)}',
+                decreasedValue: '${math.max(0, position - 1)}',
+                onIncrease: () => onChanged(math.min(length, position + 1)),
+                onDecrease: () => onChanged(math.max(0, position - 1)),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => pick(d.localPosition),
+                  onHorizontalDragUpdate: (d) => pick(d.localPosition),
+                  child: SizedBox(
+                    height: 40,
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        Container(
+                          height: 8,
+                          margin: const EdgeInsets.symmetric(horizontal: 8),
                           decoration: BoxDecoration(
-                            color: yellow,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: ink, width: 4),
+                            color: ink,
+                            borderRadius: BorderRadius.circular(4),
                           ),
                         ),
-                      ),
-                    ],
+                        Container(
+                          height: 8,
+                          width: x + 4,
+                          margin: const EdgeInsets.only(left: 8),
+                          decoration: BoxDecoration(
+                            color: yellow,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        Positioned(
+                          left: x,
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: yellow,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: ink, width: 4),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ],
     );
